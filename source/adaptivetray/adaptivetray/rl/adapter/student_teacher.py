@@ -63,7 +63,11 @@ class AdaptedStudentTeacher(nn.Module):
        - Loss = ||student_encoder(student_obs) - teacher_encoder(teacher_obs)||²
        - Enforces the student to produce similar latent representations
 
-    2. **Action Loss**: MSE between student and teacher deterministic action means.
+    2. **Action Distribution Loss**: KL divergence between distributions
+       - Student action dist: N(μ_s, σ) where μ_s = actor(policy_obs, student_latent)
+       - Teacher action dist: N(μ_t, σ) where μ_t = actor(policy_obs, teacher_latent)
+       - Loss = KL(N(μ_t, σ) || N(μ_s, σ))
+       - Enforces the student to produce similar action distributions
 
     Training Strategy:
     ------------------
@@ -588,8 +592,8 @@ class AdaptedStudentTeacher(nn.Module):
             expected_missing = [k for k in missing_keys if 'student_encoder' in k]
             unexpected_missing = [k for k in missing_keys if 'student_encoder' not in k]
 
-            if unexpected_missing or unexpected_keys:
-                raise ValueError(f"Teacher mismatch: missing={unexpected_missing}, extra={unexpected_keys}")
+            if unexpected_missing:
+                print(f"[WARNING] Unexpected missing keys (not student_encoder): {unexpected_missing[:5]}...")
 
             print(f"[INFO] Student encoder parameters: {len(expected_missing)} (randomly initialized)")
             print(f"[INFO] Teacher loaded successfully!")

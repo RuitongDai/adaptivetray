@@ -1,182 +1,100 @@
-"""Shared launch and checkpoint handling for F4 training and playback."""
+# Copyright (c) 2022-2025, The Isaac Lab Project Developers.
+# All rights reserved.
+#
+# SPDX-License-Identifier: BSD-3-Clause
+
+from __future__ import annotations
 
 import argparse
-from datetime import datetime
-import os
-from pathlib import Path
-import time
-import traceback
+import random
+from typing import TYPE_CHECKING
 
-from isaaclab.app import AppLauncher
+if TYPE_CHECKING:
+    from isaaclab_rl.rsl_rl import RslRlOnPolicyRunnerCfg
 
 
-def launch(play):
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--task", required=True)
-    parser.add_argument("--num_envs", type=int, default=4 if play else None)
-    parser.add_argument("--seed", type=int)
-    parser.add_argument("--log_root", type=Path, help="Override logs/rsl_rl/<experiment>")
-    parser.add_argument("--experiment_name")
-    parser.add_argument("--load_run", help="Run directory name or full regular expression")
-    parser.add_argument("--checkpoint", help="Path to a .pt file or filename pattern within --load_run")
-    parser.add_argument("--video", action="store_true")
-    parser.add_argument("--video_length", type=int, default=200)
-    parser.add_argument("--disable_fabric", action="store_true")
-    if play:
-        parser.add_argument("--steps", type=int, help="Stop after this many control steps")
-        parser.add_argument("--real-time", action="store_true")
-        parser.add_argument("--teacher", action="store_true", help="Replay the stage-4 teacher")
-        parser.add_argument("--export", action="store_true", help="Export TorchScript and ONNX to the run")
-    else:
-        parser.add_argument("--max_iterations", type=int, help="Number of additional learning iterations")
-        parser.add_argument("--save_interval", type=int)
-        parser.add_argument("--run_name")
-        parser.add_argument("--resume", action="store_true")
-        parser.add_argument("--weights_only", action="store_true", help="Start a new optimizer even for same task")
-        parser.add_argument("--distributed", action="store_true", help="Use torchrun with one process per GPU")
-        parser.add_argument("--video_interval", type=int, default=2000)
-    AppLauncher.add_app_launcher_args(parser)
-    args = parser.parse_args()
-    for name in ("num_envs", "steps", "max_iterations", "save_interval", "video_length", "video_interval"):
-        value = getattr(args, name, None)
-        if value is not None and value < 1:
-            parser.error(f"{name} must be positive")
-    if args.video:
-        args.enable_cameras = True
-    if not play and args.weights_only and not (args.resume or args.load_run or args.checkpoint):
-        parser.error("--weights_only requires a checkpoint")
-    launcher = AppLauncher(args)
-    try:
-        run(args, launcher, play)
-    except KeyboardInterrupt:
-        launcher.app.close()
-        raise
-    except Exception:
-        # Kit fast shutdown can suppress pending Python exceptions.
-        traceback.print_exc()
-        # The env has already been closed. Kit close() would terminate with code 0.
-        import sys
-        sys.stderr.flush()
-        os._exit(1)
-    else:
-        launcher.app.close()
+def add_rsl_rl_args(parser: argparse.ArgumentParser):
+    """Add RSL-RL arguments to the parser.
+
+    Args:
+        parser: The parser to add the arguments to.
+    """
+    # create a new argument group
+    arg_group = parser.add_argument_group("rsl_rl", description="Arguments for RSL-RL agent.")
+    # -- experiment arguments
+    arg_group.add_argument(
+        "--experiment_name", type=str, default=None, help="Name of the experiment folder where logs will be stored."
+    )
+    arg_group.add_argument("--log_root", help="Explicit experiment folder")
+    arg_group.add_argument("--run_name", type=str, default=None, help="Run name suffix to the log directory.")
+    # -- load arguments
+    arg_group.add_argument("--resume", action="store_true", default=False, help="Whether to resume from a checkpoint.")
+    arg_group.add_argument("--load_run", type=str, default=None, help="Name of the run folder to resume from.")
+    arg_group.add_argument("--checkpoint", type=str, default=None, help="Checkpoint file to resume from.")
+    # -- logger arguments
+    arg_group.add_argument(
+        "--logger", type=str, default=None, choices={"wandb", "tensorboard", "neptune"}, help="Logger module to use."
+    )
+    arg_group.add_argument(
+        "--log_project_name", type=str, default=None, help="Name of the logging project when using wandb or neptune."
+    )
 
 
-def run(args, launcher, play):
-    import gymnasium as gym
-    import torch
+def parse_rsl_rl_cfg(task_name: str, args_cli: argparse.Namespace) -> RslRlOnPolicyRunnerCfg:
+    """Parse configuration for RSL-RL agent based on inputs.
+
+    Args:
+        task_name: The name of the environment.
+        args_cli: The command line arguments.
+
+    Returns:
+        The parsed configuration for RSL-RL agent based on inputs.
+    """
     from isaaclab_tasks.utils.parse_cfg import load_cfg_from_registry
-    from isaaclab.utils.io import dump_yaml
 
-    from adaptivetray.tasks import TASK_IDS
-    from adaptivetray.rl.checkpoints import resolve_checkpoint
-    from adaptivetray.rl.env_wrapper import F4VecEnv
-    from adaptivetray.rl.runner import OnPolicyRunner, AdapterOnPolicyRunner
-    from adaptivetray.utils.export_deploy_cfg import export_deploy_cfg
-
-    if args.task not in TASK_IDS:
-        raise ValueError(f"Choose an AdaptiveTray task from {TASK_IDS}")
-    key = "play_env_cfg_entry_point" if play else "env_cfg_entry_point"
-    cfg = load_cfg_from_registry(args.task, key)
-    agent = load_cfg_from_registry(args.task, "rsl_rl_cfg_entry_point")
-    for field in ("seed", "experiment_name", "run_name", "max_iterations", "save_interval"):
-        if getattr(args, field, None) is not None:
-            setattr(agent, field, getattr(args, field))
-    if args.num_envs:
-        cfg.scene.num_envs = args.num_envs
-    if args.disable_fabric:
-        cfg.sim.use_fabric = False
-    if args.headless:
-        cfg.commands.base_velocity.debug_vis = False
-    root = (args.log_root or Path("logs/rsl_rl") / agent.experiment_name).resolve()
-    checkpoint = None
-    if play or args.resume or args.load_run or args.checkpoint:
-        checkpoint = resolve_checkpoint(root, args.load_run or f".*_{agent.run_name}", args.checkpoint)
-        print(f"Using checkpoint {checkpoint}")
-    elif agent.class_name == "AdapterOnPolicyRunner":
-        raise ValueError("Provide the previous stage via --load_run or --checkpoint")
-    multi_gpu = None
-    rank = 0
-    if not play and args.distributed:
-        rank = int(os.environ["RANK"])
-        local_rank = int(os.environ["LOCAL_RANK"])
-        multi_gpu = dict(global_rank=rank, local_rank=local_rank, world_size=int(os.environ["WORLD_SIZE"]))
-        args.device = f"cuda:{local_rank}"
-        torch.cuda.set_device(local_rank)
-        agent.seed += rank
-        torch.distributed.init_process_group("nccl")
-    if not play and checkpoint:
-        agent.resume = True
-        agent.load_run = checkpoint.parent.name
-        agent.load_checkpoint = checkpoint.name
-    cfg.seed = agent.seed
-    cfg.sim.device = agent.device = args.device
-    agent.validate()
-    if play:
-        log_dir = checkpoint.parent
-    else:
-        log_dir = root / (datetime.now().strftime("%Y-%m-%d_%H-%M-%S") + "_" + agent.run_name)
-        if rank == 0:
-            log_dir.mkdir(parents=True, exist_ok=False)
-            dump_yaml(str(log_dir / "params/env.yaml"), cfg)
-            dump_yaml(str(log_dir / "params/agent.yaml"), agent)
-            if checkpoint:
-                (log_dir / "params/source.txt").write_text(str(checkpoint) + "\n")
-    record = args.video and rank == 0
-    env = gym.make(args.task, cfg=cfg, render_mode="rgb_array" if record else None)
-    try:
-        if record:
-            env = gym.wrappers.RecordVideo(
-                env, video_folder=str(log_dir / "videos" / ("play" if play else "train")),
-                step_trigger=lambda step: (step == 0 if play else step % args.video_interval == 0),
-                video_length=args.video_length, disable_logger=True,
-            )
-        vec = F4VecEnv(env, agent.clip_actions)
-        if play:
-            replay(args, launcher.app, vec, agent.to_dict(), checkpoint)
-        else:
-            if rank == 0:
-                export_deploy_cfg(env.unwrapped, log_dir)
-            cls = {"OnPolicyRunner": OnPolicyRunner, "AdapterOnPolicyRunner": AdapterOnPolicyRunner}[agent.class_name]
-            runner = cls(vec, agent.to_dict(), log_dir, args.task, multi_gpu)
-            if checkpoint:
-                runner.load(checkpoint, weights_only=args.weights_only)
-            runner.learn(agent.max_iterations)
-    finally:
-        env.close()
-        if multi_gpu:
-            torch.distributed.destroy_process_group()
+    # load the default configuration
+    rslrl_cfg: RslRlOnPolicyRunnerCfg = load_cfg_from_registry(task_name, "rsl_rl_cfg_entry_point")
+    if rslrl_cfg.experiment_name == "":
+        rslrl_cfg.experiment_name = task_name.lower().replace("-", "_").removesuffix("_play")
+    rslrl_cfg = update_rsl_rl_cfg(rslrl_cfg, args_cli)
+    return rslrl_cfg
 
 
-def replay(args, app, env, cfg, checkpoint):
-    import torch
-    from adaptivetray.rl.checkpoints import load_weights, validate_joints
-    from adaptivetray.rl.runner import make_policy, act_inference
+def update_rsl_rl_cfg(agent_cfg: RslRlOnPolicyRunnerCfg, args_cli: argparse.Namespace):
+    """Update configuration for RSL-RL agent based on inputs.
 
-    name = cfg["policy"]["class_name"]
-    if args.teacher and name != "AdaptedStudentTeacher":
-        raise ValueError("--teacher is only for Distillation")
-    saved = torch.load(checkpoint, map_location=env.device, weights_only=True)
-    validate_joints(saved, env.joint_names)
-    if saved.get("task", args.task) != args.task:
-        raise ValueError(f"Use --task {saved['task']} for {checkpoint}")
-    shapes = {k: list(v.shape[1:]) for k, v in env.obs.items()}
-    policy = make_policy(cfg, shapes, env.num_actions).to(env.device)
-    load_weights(policy, saved["model_state_dict"], name, inference=True)
-    policy.eval()
-    if args.export:
-        from adaptivetray.rl.export import export_policy
-        export_policy(policy, env.obs, checkpoint.parent / "exported", teacher=args.teacher)
-    limit = args.steps or (args.video_length if args.video else None)
-    steps = 0
-    with torch.inference_mode():
-        while app.is_running() and (limit is None or steps < limit):
-            start = time.perf_counter()
-            actions = act_inference(policy, env.obs, args.teacher)
-            if not torch.isfinite(actions).all():
-                raise FloatingPointError("Nonfinite policy actions")
-            env.step(actions)
-            steps += 1
-            if args.real_time:
-                time.sleep(max(0.0, env.unwrapped.step_dt - (time.perf_counter() - start)))
-    print(f"Replay {args.task} steps={steps}", flush=True)
+    Args:
+        agent_cfg: The configuration for RSL-RL agent.
+        args_cli: The command line arguments.
+
+    Returns:
+        The updated configuration for RSL-RL agent based on inputs.
+    """
+    # override the default configuration with CLI arguments
+    if hasattr(args_cli, "seed") and args_cli.seed is not None:
+        # randomly sample a seed if seed = -1
+        if args_cli.seed == -1:
+            args_cli.seed = random.randint(0, 10000)
+        agent_cfg.seed = args_cli.seed
+    if args_cli.resume is not None:
+        agent_cfg.resume = args_cli.resume
+    if args_cli.load_run is not None:
+        agent_cfg.load_run = args_cli.load_run
+    if args_cli.checkpoint is not None:
+        agent_cfg.load_checkpoint = args_cli.checkpoint
+    if args_cli.experiment_name is not None:
+        agent_cfg.experiment_name = args_cli.experiment_name
+    if args_cli.run_name is not None:
+        agent_cfg.run_name = args_cli.run_name
+    if args_cli.logger is not None:
+        agent_cfg.logger = args_cli.logger
+    # set the project name for wandb and neptune
+    if agent_cfg.logger in {"wandb", "neptune"} and args_cli.log_project_name:
+        agent_cfg.wandb_project = args_cli.log_project_name
+        agent_cfg.neptune_project = args_cli.log_project_name
+
+    if agent_cfg.experiment_name == "":
+        task_name = args_cli.task
+        agent_cfg.experiment_name = task_name.lower().replace("-", "_").removesuffix("_play")
+
+    return agent_cfg

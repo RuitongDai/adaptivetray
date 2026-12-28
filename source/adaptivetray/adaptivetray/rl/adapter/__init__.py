@@ -17,7 +17,7 @@ Components:
 
 from .actor_critic import AdaptedActorCritic, ResidualActorCritic, AdapterSequential
 from .adapter import FiLMAdapter, ResidualActionAdapter
-from .encoder import GRUEncoder, TransformerEncoder, CausalTransformerEncoder
+from .encoder import GRUEncoder
 from .student_teacher import AdaptedStudentTeacher
 
 __all__ = [
@@ -28,6 +28,4 @@ __all__ = [
     "FiLMAdapter",
     "ResidualActionAdapter",
     "GRUEncoder",
-    "TransformerEncoder",
-    "CausalTransformerEncoder",
 ]

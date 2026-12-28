@@ -23,9 +23,12 @@ def check():
         "robot": TerminationTermCfg(func=lambda env: env.fall),
     }
     mgr = AdaptiveTerminationManager(cfg, env)
+    env.episode_length_buf = torch.zeros(2, dtype=torch.long)
     for _ in range(50):
         assert not mgr.compute().any() and mgr.tracked.all()
-    mgr.reset([0])
+        env.episode_length_buf += 1
+    assert mgr.reset([0])["Episode_Termination/monitor"] == 1
+    env.episode_length_buf[0] = 0
     assert mgr.compute().tolist() == [False, True]
     assert mgr.time_outs.tolist() == [False, True] and not mgr.terminated.any()
     env.failed[:] = False
@@ -38,13 +41,17 @@ def check():
     assert not getattr(F4LocomotionPPORunnerCfg().algorithm, "upper_body_cur_cfg", None)
     assert F4AdapterDistillationRunnerCfg().policy.adapter_type == "film"
     cfg = F4SteadyObjectDistillEnvCfg()
-    # Provide pre-resolved placeholders to check the constructor without a scene.
+    env.scene = {
+        "robot": SimpleNamespace(num_bodies=2, find_bodies=lambda *a, **kw: ([1], ["torso_link"])),
+        "object_tray_transform": object(), "object_camera_transform": object(), "object": object(),
+    }
     teacher = cfg.observations.encoder.combined_object_obs
-    teacher.params.update(object_sensor_cfg=object(), object_asset_cfg=object(), robot_torso_cfg=object())
+    assert teacher.params["ang_vel_scale"] == 0.2 and teacher.params["lin_vel_scale"] == 0.5
     term = CombinedObjectObservationsDict(teacher, env)
-    assert term.ang_vel_scale == 0.2 and term.lin_vel_scale == 0.5 and term.pos_noise is not None
+    assert term.ang_vel_scale == 1.0 and term.lin_vel_scale == 1.0 and term.pos_noise is None
     camera = cfg.observations.student_encoder.camera_object_obs
-    assert CombinedCameraObjectObservations(camera, env).quat_noise_std == 0.2
+    assert camera.params["quat_noise_std"] == 0.2
+    assert CombinedCameraObjectObservations(camera, env).quat_noise_std == 0.0
     print("PASS managers, arm indices, FiLM and observation parameters", flush=True)
 
 

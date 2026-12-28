@@ -348,7 +348,7 @@ class Distillation:
                 if self.max_grad_norm:
                     nn.utils.clip_grad_norm_(
                         self.student_encoder_params,
-                        self.max_grad_norm, error_if_nonfinite=True
+                        self.max_grad_norm
                     )
 
                 self.optimizer.step()

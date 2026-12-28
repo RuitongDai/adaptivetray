@@ -40,6 +40,12 @@ def load_weights(policy, state, target, *, inference=False):
         ("ActorCritic", "AdaptedActorCritic"), ("AdaptedActorCritic", "AdaptedStudentTeacher")
     }):
         raise ValueError(f"Incompatible checkpoint {source} -> {target}")
+    if source == "ActorCritic" and target == "AdaptedActorCritic":
+        expected = {f"actor.{i}.{key}" for i, layer in enumerate(policy.actor_body)
+                    if hasattr(layer, "base") for key in layer.base.state_dict()}
+        expected.update(f"actor.{len(policy.actor_body)}.{key}" for key in policy.action_head.state_dict())
+        if expected != {key for key in state if key.startswith("actor.")}:
+            raise ValueError("Incomplete base actor")
     return policy.load_state_dict(state, strict=True)
 
 

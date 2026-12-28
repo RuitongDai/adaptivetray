@@ -65,7 +65,7 @@ def export_deploy_cfg(env, log_dir):
             # Combined object terms apply per-component transforms internally.
             for key, value in term.params.items():
                 if key.endswith(("_scale", "_clip")) or key.startswith("include_"):
-                    terms[name][key] = value
+                    terms[name][key] = getattr(term.func, key, value)
         cfg["observations" if group == "policy" else group] = terms
     path = Path(log_dir) / "params" / "deploy.yaml"
     path.parent.mkdir(parents=True, exist_ok=True)

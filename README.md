@@ -54,11 +54,11 @@ python scripts/rsl_rl/train.py --task AdaptiveTray-F4-Distillation-v0 \
   --num_envs 2048 --max_iterations 10000 --device cuda:0 --headless
 ```
 
-默认写入 `logs/rsl_rl/f4_locomotion/<时间>_<run_name>/`。每 500 轮和最后一轮保存模型，`params/` 下有环境、算法、部署参数和续训来源。使用 `tensorboard --logdir logs/rsl_rl/f4_locomotion` 查看训练曲线。
+默认写入 `logs/rsl_rl/f4_locomotion/<时间>_<run_name>/`。原版 Runner 从 0 编号，首次更新保存 `model_0.pt`，之后每 500 轮和最后一轮保存模型，`params/` 下有环境、算法、部署参数和续训来源。使用 `tensorboard --logdir logs/rsl_rl/f4_locomotion` 查看训练曲线。
 
-- **同阶段续训** 在原命令中加 `--resume`，移除指向上一阶段的 `--load_run`，自动恢复当前阶段最新权重、优化器和轮数。`--max_iterations` 是本次追加的轮数。仿真场景重新初始化。
-- **跨阶段** 按上面的命令加载权重，使用新阶段优化器，重新计数。第三和第四阶段需要提供来源检查点。
-- **指定权重** 用 `--checkpoint /绝对路径/model_500.pt`，或 `--load_run '目录名'` 加 `--checkpoint model_500.pt`。默认按目录时间和模型轮数选择，跳过无权重的运行。只有同一 F4 关节顺序和网络结构的模型才可迁移。缺少任务信息的旧版同结构模型跨阶段加载时加 `--weights_only`。
+- **同阶段续训** 在原命令中加 `--resume`，移除指向上一阶段的 `--load_run`，恢复当前阶段最新权重、优化器和轮数。首次更新沿用检查点中的轮次编号。`--max_iterations` 是本次追加的轮数。仿真场景重新初始化。
+- **跨阶段** 1a → 1b → 2 使用同一种 ActorCritic，默认延续优化器和轮次。2 → 3 加载并冻结基础 Actor，3 → 4 加载教师，两次切换都使用新优化器并从 0 计数。
+- **指定权重** 用 `--checkpoint /绝对路径/model_500.pt`，或 `--load_run '目录名'` 加 `--checkpoint model_500.pt`。默认按目录时间和模型轮数选择，跳过无权重的运行。只有同一 F4 关节顺序和网络结构的模型才可迁移。`--weights_only` 仅跳过优化器恢复，同结构续训仍继承轮次。
 
 ## 回放与导出
 
@@ -76,7 +76,7 @@ python scripts/rsl_rl/play.py --task AdaptiveTray-F4-Distillation-v0 \
   --export --headless --num_envs 1 --steps 16 --device cuda:0
 ```
 
-第四阶段默认运行学生，追加 `--teacher` 可对照教师。录像使用 `--video --video_length 300`，保存至运行目录的 `videos/play/`。导出会更新 `exported/policy.pt` 和 `policy.onnx`，第四阶段的教师导出使用文件名 `teacher`。导出为单机器人确定性策略，输出 28 维动作，动作缩放、偏置和关节映射见 `params/deploy.yaml`。
+第一、二阶段回放会自动导出。第三、四阶段加 `--export` 导出。第四阶段默认运行学生，追加 `--teacher` 可对照教师。录像使用 `--video --video_length 300`，保存至运行目录的 `videos/play/`。导出会更新 `exported/policy.pt` 和 `policy.onnx`，第四阶段的教师导出使用文件名 `teacher`。导出为单机器人确定性策略，输出 28 维动作，动作缩放、偏置和关节映射见 `params/deploy.yaml`。
 
 | 策略 | 按顺序传入的 float32 张量 |
 | --- | --- |

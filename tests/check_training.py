@@ -21,6 +21,8 @@ STAGES = [
 def run(script, task, root, *extra):
     args = [sys.executable, "-u", f"scripts/rsl_rl/{script}.py", "--task", f"AdaptiveTray-F4-{task}-v0",
             "--log_root", str(root), "--headless", "--device", "cuda:0", *extra]
+    if script == "train":
+        args.append(f"hydra.run.dir={root}/hydra/{task}")
     # Kit occasionally crashes while importing Warp, before registry lookup.
     # Never repeat a failed training or export once task setup has begun.
     log = root / f"{script}-{task}.log"
@@ -46,14 +48,24 @@ def run(script, task, root, *extra):
 def check(root):
     previous = None
     states = {}
-    for task, name in STAGES:
+    # Original runners number from zero and resume at the stored iteration.
+    final_iters = [1, 2, 3, 1, 1]
+    adam_steps = [40, 80, 120, 40, 48]
+    for (task, name), last, updates in zip(STAGES, final_iters, adam_steps, strict=True):
         args = ["--resume", "--load_run", f".*_{previous}$"] if previous else []
         run("train", task, root, "--num_envs", "8", "--max_iterations", "2", *args)
-        model, = root.glob(f"*_{name}/model_2.pt")
+        model, = root.glob(f"*_{name}/model_{last}.pt")
+        output = (root / f"train-{task}.log").read_text(errors="replace")
+        for label in ("[INFO] Reward Manager:", "Track Only", "Learning iteration", "Total timesteps:", "ETA:"):
+            assert label in output, (task, label)
+        if last == 1:
+            assert (model.parent / "model_0.pt").is_file()
         saved = torch.load(model, map_location="cpu", weights_only=True)
         states[name] = saved["model_state_dict"]
         cfg = yaml.safe_load((model.parent / "params/deploy.yaml").read_text())
-        assert cfg["joint_names"] == saved["joint_names"]
+        assert saved["iter"] == last
+        assert {int(v["step"]) for v in saved["optimizer_state_dict"]["state"].values()} == {updates}
+        assert len(cfg["joint_names"]) == 28
         assert sorted(cfg["joint_ids_map"]) == list(range(28))
         assert sum(t["width"] * t["history_length"] for t in cfg["observations"].values()) == 465
         previous = name

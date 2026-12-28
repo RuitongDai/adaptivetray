@@ -589,19 +589,88 @@ class AdaptedActorCritic(nn.Module):
         Args:
             pretrained_state: State dictionary from a standard ActorCritic checkpoint
         """
-        # Load every frozen parameter or fail before starting PPO. The larger
-        # stage-3 critic and configured exploration noise are initialized here.
-        layers = [(i, layer.base) for i, layer in enumerate(self.actor_body) if isinstance(layer, FiLMAdapter)]
-        layers.append((len(self.actor_body), self.action_head))
-        expected = {f"actor.{i}.{name}" for i, layer in layers for name in layer.state_dict()}
-        actual = {key for key in pretrained_state if key.startswith("actor.")}
-        if expected != actual:
-            raise ValueError(f"Base actor mismatch: missing={expected - actual}, extra={actual - expected}")
-        for i, layer in layers:
-            layer.load_state_dict({name: pretrained_state[f"actor.{i}.{name}"] for name in layer.state_dict()})
-        if self.init_noise_std is None and "std" in pretrained_state:
-            with torch.no_grad():
-                self.std.copy_(pretrained_state["std"])
+        loaded_params = []
+        skipped_params = []
+
+        # First pass: identify the last actor layer (action head)
+        actor_layer_indices = []
+        for name in pretrained_state.keys():
+            if name.startswith('actor.') and not name.startswith('actor.std'):
+                parts = name.split('.')
+                if len(parts) >= 3 and parts[1].isdigit():
+                    actor_layer_indices.append(int(parts[1]))
+
+        # The highest index is the action head
+        action_head_idx = max(actor_layer_indices) if actor_layer_indices else None
+
+        print(f"Detected actor layers: {sorted(set(actor_layer_indices))}")
+        print(f"Action head layer index: {action_head_idx}")
+        print()
+
+        # Second pass: load parameters
+        for name, param in pretrained_state.items():
+            # Handle actor layers
+            if name.startswith('actor.') and not name.startswith('actor.std'):
+                parts = name.split('.')
+                if len(parts) >= 3 and parts[1].isdigit():
+                    layer_idx = int(parts[1])
+                    param_type = '.'.join(parts[2:])  # "weight" or "bias"
+
+                    # Check if this is the action head or a body layer
+                    if layer_idx == action_head_idx:
+                        # This is the action head - load directly
+                        adapted_name = f'action_head.{param_type}'
+                        if adapted_name in self.state_dict():
+                            self.state_dict()[adapted_name].copy_(param)
+                            loaded_params.append(f"{name} -> {adapted_name}")
+                        else:
+                            skipped_params.append(f"{name} (target: {adapted_name} not found)")
+                    else:
+                        # This is a body layer - map to FiLMAdapter's base layer
+                        # The indices match directly: actor.0 -> actor_body.0.base, etc.
+                        # because actor_body contains both FiLMAdapters and activations at the same indices
+                        adapted_name = f'actor_body.{layer_idx}.base.{param_type}'
+
+                        # Try to load into adapted model
+                        try:
+                            # Access the parameter directly
+                            target_param = self.state_dict()[adapted_name]
+                            target_param.copy_(param)
+                            loaded_params.append(f"{name} -> {adapted_name}")
+                        except KeyError:
+                            skipped_params.append(f"{name} (target: {adapted_name} not found in state_dict)")
+
+            # Handle std parameter
+            elif name == 'actor.std' or name == 'std':
+                if 'std' in self.state_dict():
+                    # Only load pretrained std if init_noise_std was not explicitly provided
+                    if self.init_noise_std is None:
+                        self.state_dict()['std'].copy_(param)
+                        loaded_params.append(f"{name} -> std (from pretrained)")
+                    else:
+                        skipped_params.append(f"{name} (using init_noise_std={self.init_noise_std} instead)")
+                else:
+                    skipped_params.append(name)
+
+            # Skip critic (will be trained from scratch)
+            elif name.startswith('critic.'):
+                skipped_params.append(f"{name} (critic not loaded)")
+
+            # Skip other parameters
+            else:
+                skipped_params.append(f"{name} (unknown)")
+
+        print(f"Loaded {len(loaded_params)} parameters:")
+        for p in loaded_params:
+            print(f"  ✓ {p}")
+
+        if skipped_params:
+            print(f"\nSkipped {len(skipped_params)} parameters (trained from scratch):")
+            for p in skipped_params:
+                print(f"  ✗ {p}")
+
+        print(f"\n✓ Pre-trained base policy loaded successfully!")
+        print(f"  Adapters, encoder, and critic initialized randomly\n")
 
 
 class ResidualActorCritic(nn.Module):

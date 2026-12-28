@@ -312,7 +312,9 @@ class CombinedCameraObjectObservations(ManagerTermBase):
 
     def __init__(self, cfg: ObservationTermCfg, env: ManagerBasedRLEnv):
         super().__init__(cfg, env)
-        self._configure(env, **cfg.params)
+        # SteadyTray passes only cfg and env at construction. Term parameters
+        # arrive later in __call__ and do not override the original defaults.
+        self._configure(env)
 
     def _configure(
         self,
@@ -427,7 +429,9 @@ class CombinedObjectObservationsDict(ManagerTermBase):
 
     def __init__(self, cfg: ObservationTermCfg, env: ManagerBasedRLEnv):
         super().__init__(cfg, env)
-        self._configure(env, **cfg.params)
+        # SteadyTray passes only cfg and env at construction. Term parameters
+        # arrive later in __call__ and do not override the original defaults.
+        self._configure(env)
 
     def _configure(
         self,
