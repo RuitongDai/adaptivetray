@@ -1,0 +1,13 @@
+[package]
+version = "0.1.0"
+title = "AdaptiveTray"
+description = "F4 locomotion, tray carrying and object transport"
+category = "Robotics"
+
+[dependencies]
+"isaaclab" = {}
+"isaaclab_tasks" = {}
+"isaaclab_rl" = {}
+
+[[python.module]]
+name = "adaptivetray"
