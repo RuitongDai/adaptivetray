@@ -1,6 +1,6 @@
 # AdaptiveTray
 
-F4 人形机器人的托盘运输任务，使用 Isaac Sim 5.1.0 和官方 Isaac Lab 2.3.2。当前包含 F4 资产、四阶段环境、算法参数和零动作测试。自定义 PPO、FiLM 网络、Runner、训练和策略回放脚本留到下一批迁移。
+F4 人形机器人托盘运输，使用 Isaac Sim 5.1.0 和官方 Isaac Lab 2.3.2。包含四阶段训练、回放和策略导出。
 
 ## 本机运行
 
@@ -24,11 +24,75 @@ python scripts/zero_agent.py --task AdaptiveTray-F4-Distillation-v0 \
 
 第四阶段用 `d435_link` 坐标系下的物体顶面中心和四元数模拟相机测量，没有运行图像识别或 AprilTag 检测。
 
+## 训练
+
+从项目根目录运行。每个阶段训练后先回放检查，满意后再进入下一阶段。下列环境数和轮数沿用原项目的训练示例，首次试跑可改为 8 个环境、2 轮并追加 `--experiment_name f4_smoke`，回放也使用同一实验名。
+
+```bash
+# 1a 双臂正则预训练
+python scripts/rsl_rl/train.py --task AdaptiveTray-F4-Pre-Locomotion-v0 \
+  --num_envs 4096 --max_iterations 10000 --device cuda:0 --headless
+
+# 1b 可选，去掉额外双臂正则
+python scripts/rsl_rl/train.py --task AdaptiveTray-F4-Locomotion-v0 \
+  --resume --load_run '.*_pre_locomotion$' \
+  --num_envs 4096 --max_iterations 1000 --device cuda:0 --headless
+
+# 2 空托盘，跳过 1b 时把 full_body 换成 pre_locomotion
+python scripts/rsl_rl/train.py --task AdaptiveTray-F4-Steady-Tray-v0 \
+  --resume --load_run '.*_full_body$' \
+  --num_envs 4096 --max_iterations 10000 --device cuda:0 --headless
+
+# 3 单物体教师，冻结基础 Actor，训练 Transformer、FiLM、Critic 和动作标准差
+python scripts/rsl_rl/train.py --task AdaptiveTray-F4-Steady-Object-v0 \
+  --resume --load_run '.*_steady_tray$' \
+  --num_envs 2048 --max_iterations 10000 --device cuda:0 --headless
+
+# 4 蒸馏，只更新学生编码器
+python scripts/rsl_rl/train.py --task AdaptiveTray-F4-Distillation-v0 \
+  --resume --load_run '.*_object_teacher$' \
+  --num_envs 2048 --max_iterations 10000 --device cuda:0 --headless
+```
+
+默认写入 `logs/rsl_rl/f4_locomotion/<时间>_<run_name>/`。每 500 轮和最后一轮保存模型，`params/` 下有环境、算法、部署参数和续训来源。使用 `tensorboard --logdir logs/rsl_rl/f4_locomotion` 查看训练曲线。
+
+- **同阶段续训** 在原命令中加 `--resume`，移除指向上一阶段的 `--load_run`，自动恢复当前阶段最新权重、优化器和轮数。`--max_iterations` 是本次追加的轮数。仿真场景重新初始化。
+- **跨阶段** 按上面的命令加载权重，使用新阶段优化器，重新计数。第三和第四阶段需要提供来源检查点。
+- **指定权重** 用 `--checkpoint /绝对路径/model_500.pt`，或 `--load_run '目录名'` 加 `--checkpoint model_500.pt`。默认按目录时间和模型轮数选择，跳过无权重的运行。只有同一 F4 关节顺序和网络结构的模型才可迁移。缺少任务信息的旧版同结构模型跨阶段加载时加 `--weights_only`。
+
+## 回放与导出
+
+自动选择对应阶段最新的检查点。若训练时自定义了运行名，使用 `--load_run` 指定目录。
+
+```bash
+python scripts/rsl_rl/play.py --task AdaptiveTray-F4-Pre-Locomotion-v0 --num_envs 4 --real-time
+python scripts/rsl_rl/play.py --task AdaptiveTray-F4-Locomotion-v0 --num_envs 4 --real-time
+python scripts/rsl_rl/play.py --task AdaptiveTray-F4-Steady-Tray-v0 --num_envs 4 --real-time
+python scripts/rsl_rl/play.py --task AdaptiveTray-F4-Steady-Object-v0 --num_envs 4 --real-time
+python scripts/rsl_rl/play.py --task AdaptiveTray-F4-Distillation-v0 --num_envs 4 --real-time
+
+# 导出第四阶段学生策略
+python scripts/rsl_rl/play.py --task AdaptiveTray-F4-Distillation-v0 \
+  --export --headless --num_envs 1 --steps 16 --device cuda:0
+```
+
+第四阶段默认运行学生，追加 `--teacher` 可对照教师。录像使用 `--video --video_length 300`，保存至运行目录的 `videos/play/`。导出会更新 `exported/policy.pt` 和 `policy.onnx`，第四阶段的教师导出使用文件名 `teacher`。导出为单机器人确定性策略，输出 28 维动作，动作缩放、偏置和关节映射见 `params/deploy.yaml`。
+
+| 策略 | 按顺序传入的 float32 张量 |
+| --- | --- |
+| 1a、1b、2 | policy_obs [1,465] |
+| 3 或 4 的教师 | history [32,1,114]，policy_obs [1,465] |
+| 4 的学生 | history [32,1,100]，policy_obs [1,465] |
+
+历史从旧到新。策略观测按观测项分别拼接 5 帧，编码器输入按时间排列 32 帧。模型不包含视觉检测、硬件通信或执行器控制。
+
 ## 测试
 
 ```bash
-python -m pytest -q tests/test_f4.py
+python -m pytest -q tests
 python tests/check_managers.py
+# GPU 全流程验证，逐个启动 10 次 Kit，检查点保存在临时目录
+python tests/check_training.py
 ```
 
-[迁移说明](docs/migration.md) 记录文件对应关系、安装步骤、兼容性和验证范围。
+[迁移说明](docs/migration.md) 记录安装步骤、文件对应关系和验证范围。
