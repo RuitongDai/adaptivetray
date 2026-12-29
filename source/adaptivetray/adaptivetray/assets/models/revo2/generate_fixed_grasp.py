@@ -200,6 +200,17 @@ def export_f4_model(f4: ET.Element, left_mount: ET.Element, angles: dict[str, fl
     if len(movable) != 28:
         raise ValueError(f"F4 应保留 28 个旋转关节，实际为 {len(movable)}")
 
+    # 空的指尖坐标系在 PhysX 中会各引入 1 kg。只从可动模型去掉这些固定叶节点，
+    # 保留带质量和碰撞几何的 distal、touch 连杆以及预览模型中的所有坐标系。
+    parents = {joint.find("parent").get("link") for joint in robot.findall("joint")}
+    for joint in robot.findall("joint[@type='fixed']"):
+        name = joint.find("child").attrib["link"]
+        if name.endswith("_tip_link") and name not in parents:
+            link = robot.find(f"link[@name='{name}']")
+            if link is not None and len(link) == 0:
+                robot.remove(joint)
+                robot.remove(link)
+
     # 手部预览给出托盘到左掌的变换。这里父子关系反向，需要对完整位姿求逆。
     tray_joint = robot.find("joint[@name='left_hand_tray_joint']")
     tray_joint.find("parent").set("link", "left_hand_base_link")

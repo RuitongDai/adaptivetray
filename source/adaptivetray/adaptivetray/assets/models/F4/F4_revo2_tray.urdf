@@ -945,13 +945,6 @@
     <parent link="left_thumb_proximal_link" />
     <child link="left_thumb_distal_link" />
   </joint>
-  <link name="left_thumb_tip_link">
-    </link>
-  <joint name="left_thumb_tip_joint" type="fixed">
-    <origin rpy="0.06675 0 0" xyz="0 -0.026529 -0.0017734" />
-    <parent link="left_thumb_distal_link" />
-    <child link="left_thumb_tip_link" />
-  </joint>
   <link name="left_thumb_touch_link">
     <inertial>
       <origin rpy="0 0 0" xyz="-5.5105603595396999e-07 -0.0015679769969614223 -0.0056888113918425586" />
@@ -1032,13 +1025,6 @@
     <origin rpy="0.0000000000 0.0157236712 0.0000000000" xyz="0 0 0.032" />
     <parent link="left_index_proximal_link" />
     <child link="left_index_distal_link" />
-  </joint>
-  <link name="left_index_tip_link">
-    </link>
-  <joint name="left_index_tip_joint" type="fixed">
-    <origin rpy="0 0.48723 0" xyz="0.011097 0 0.035739" />
-    <parent link="left_index_distal_link" />
-    <child link="left_index_tip_link" />
   </joint>
   <link name="left_index_touch_link">
     <inertial>
@@ -1121,13 +1107,6 @@
     <parent link="left_middle_proximal_link" />
     <child link="left_middle_distal_link" />
   </joint>
-  <link name="left_middle_tip_link">
-    </link>
-  <joint name="left_middle_tip_joint" type="fixed">
-    <origin rpy="0 0.34907 0" xyz="0.0073534 0 0.041703" />
-    <parent link="left_middle_distal_link" />
-    <child link="left_middle_tip_link" />
-  </joint>
   <link name="left_middle_touch_link">
     <inertial>
       <origin rpy="0 0 0" xyz="-0.0032264874449576693 -1.6464806441374979e-08 0.0030199156890812172" />
@@ -1209,13 +1188,6 @@
     <parent link="left_ring_proximal_link" />
     <child link="left_ring_distal_link" />
   </joint>
-  <link name="left_ring_tip_link">
-    </link>
-  <joint name="left_ring_tip_joint" type="fixed">
-    <origin rpy="0 0.34907 0" xyz="0.0071824 0 0.040734" />
-    <parent link="left_ring_distal_link" />
-    <child link="left_ring_tip_link" />
-  </joint>
   <link name="left_ring_touch_link">
     <inertial>
       <origin rpy="0 0 0" xyz="-0.0030536856758857163 -2.2421376448217619e-08 0.0030774156162143426" />
@@ -1296,13 +1268,6 @@
     <origin rpy="0.0000000000 0.5696807038 0.0000000000" xyz="0 0 0.029" />
     <parent link="left_pinky_proximal_link" />
     <child link="left_pinky_distal_link" />
-  </joint>
-  <link name="left_pinky_tip_link">
-    </link>
-  <joint name="left_pinky_tip_joint" type="fixed">
-    <origin rpy="0 0.4756 0" xyz="0.010221 0 0.032918" />
-    <parent link="left_pinky_distal_link" />
-    <child link="left_pinky_tip_link" />
   </joint>
   <link name="left_pinky_touch_link">
     <inertial>
@@ -1443,12 +1408,6 @@
     <parent link="right_thumb_proximal_link" />
     <child link="right_thumb_distal_link" />
   </joint>
-  <link name="right_thumb_tip_link" />
-  <joint name="right_thumb_tip_joint" type="fixed">
-    <origin rpy="-0.0667504507189062 0 0" xyz="0 0.0265287811635831 -0.00177344281307929" />
-    <parent link="right_thumb_distal_link" />
-    <child link="right_thumb_tip_link" />
-  </joint>
   <link name="right_thumb_touch_link">
     <inertial>
       <origin rpy="0 0 0" xyz="5.6813574638317635e-08 0.00098883010262015912 -0.005830397007602595" />
@@ -1529,12 +1488,6 @@
     <origin rpy="0.0000000000 0.0157236712 0.0000000000" xyz="0 0 0.032" />
     <parent link="right_index_proximal_link" />
     <child link="right_index_distal_link" />
-  </joint>
-  <link name="right_index_tip_link" />
-  <joint name="right_index_tip_joint" type="fixed">
-    <origin rpy="0 0.4756 0" xyz="0.011097 0 0.035739" />
-    <parent link="right_index_distal_link" />
-    <child link="right_index_tip_link" />
   </joint>
   <link name="right_index_touch_link">
     <inertial>
@@ -1617,12 +1570,6 @@
     <parent link="right_middle_proximal_link" />
     <child link="right_middle_distal_link" />
   </joint>
-  <link name="right_middle_tip_link" />
-  <joint name="right_middle_tip_joint" type="fixed">
-    <origin rpy="0 0.4756 0" xyz="0.012558 0 0.040442" />
-    <parent link="right_middle_distal_link" />
-    <child link="right_middle_tip_link" />
-  </joint>
   <link name="right_middle_touch_link">
     <inertial>
       <origin rpy="0 0 0" xyz="-0.00322648744586361 -1.6462838133423407e-08 0.003019915690530168" />
@@ -1704,12 +1651,6 @@
     <parent link="right_ring_proximal_link" />
     <child link="right_ring_distal_link" />
   </joint>
-  <link name="right_ring_tip_link" />
-  <joint name="right_ring_tip_joint" type="fixed">
-    <origin rpy="0 0.4756 0" xyz="0.012266 0 0.039501" />
-    <parent link="right_ring_distal_link" />
-    <child link="right_ring_tip_link" />
-  </joint>
   <link name="right_ring_touch_link">
     <inertial>
       <origin rpy="0 0 0" xyz="-0.0030536856753133582 -2.2426892399133907e-08 0.0030774156138667829" />
@@ -1790,12 +1731,6 @@
     <origin rpy="0.0000000000 0.5696807038 0.0000000000" xyz="0 0 0.029" />
     <parent link="right_pinky_proximal_link" />
     <child link="right_pinky_distal_link" />
-  </joint>
-  <link name="right_pinky_tip_link" />
-  <joint name="right_pinky_tip_joint" type="fixed">
-    <origin rpy="0 0.4756 0" xyz="0.010221 0 0.032918" />
-    <parent link="right_pinky_distal_link" />
-    <child link="right_pinky_tip_link" />
   </joint>
   <link name="right_pinky_touch_link">
     <inertial>

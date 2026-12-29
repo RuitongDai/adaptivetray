@@ -1,5 +1,7 @@
-"""F4 delayed PD actuators and action scales for the tray-holder URDF."""
+"""F4 configurations for tray holders and the fixed Revo 2 grasp."""
 
+import json
+import math
 from pathlib import Path
 
 import isaaclab.sim as sim_utils
@@ -7,7 +9,10 @@ from isaaclab.actuators import DelayedPDActuatorCfg
 from isaaclab.assets.articulation import ArticulationCfg
 from isaaclab.utils import configclass
 
+from .fixed_tray_constraint import spawn_fixed_tray_robot
+
 F4_URDF = Path(__file__).resolve().parents[1] / "models" / "F4" / "F4_tray_holder.urdf"
+F4_FIXED_TRAY_URDF = F4_URDF.with_name("F4_revo2_tray.urdf")
 
 # Reference order for export. PhysX can enumerate the joints in a different order.
 F4_JOINT_ORDER = (
@@ -111,6 +116,28 @@ F4_CFG = F4ArticulationCfg(
         "wrist_yaw": _pd(".*_wrist_yaw_joint", 20.0, 1.0, 20.0, 6.28, 0.005),
         "wrist_pitch": _pd(".*_wrist_pitch_joint", 20.0, 1.0, 25.0, 4.44, 0.005),
     },
+)
+
+
+def _load_fixed_tray_arm_positions() -> dict[str, float]:
+    """Read the IK solution in radians, keyed by joint name rather than PhysX order."""
+    path = F4_FIXED_TRAY_URDF.with_suffix(".json")
+    positions = json.loads(path.read_text(encoding="utf-8"))
+    arm_joints = set(F4_JOINT_ORDER[14:])  # The SDK lists both legs and the waist first.
+    if not isinstance(positions, dict) or positions.keys() != arm_joints:
+        raise ValueError(f"{path} must contain exactly the 14 F4 arm joints")
+    for name, angle in positions.items():
+        if type(angle) not in (float, int) or not math.isfinite(angle):
+            raise ValueError(f"Invalid angle in radians for {name} in {path}: {angle!r}")
+    return positions
+
+
+# The URDF fixes the tray to the left palm. The spawner closes the right side in USD.
+F4_FIXED_TRAY_CFG = F4_CFG.replace(
+    spawn=F4_CFG.spawn.replace(asset_path=str(F4_FIXED_TRAY_URDF), func=spawn_fixed_tray_robot),
+    init_state=F4_CFG.init_state.replace(
+        joint_pos={**F4_CFG.init_state.joint_pos, **_load_fixed_tray_arm_positions()},
+    ),
 )
 
 F4_ACTION_SCALE = {
