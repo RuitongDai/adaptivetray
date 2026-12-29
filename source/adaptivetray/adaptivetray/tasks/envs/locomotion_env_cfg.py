@@ -337,7 +337,7 @@ class RewardsCfg:
         func=mdp.body_height_exp,
         weight=0.5,
         params={
-            "target_height": 0.82,
+            "target_height": 0.92,
             "sensor_cfg": SceneEntityCfg("height_scanner"),
             "asset_cfg": SceneEntityCfg("robot", body_names="torso_link"),
             "lambda_exp": 10.0
@@ -359,7 +359,7 @@ class RewardsCfg:
         params={
             "std": 0.05,
             "tanh_mult": 2.0,
-            "target_height": 0.1,
+            "target_height": 0.12,
             "asset_cfg": SceneEntityCfg("robot", body_names=".*ankle_roll.*"),
         },
     )   # MAX = 1.0
@@ -392,7 +392,7 @@ class TerminationsCfg:
     # Track termination conditions without resetting the environment
     base_height = DoneTerm(
         func=mdp.root_height_below_minimum,
-        params={"minimum_height": 0.4},
+        params={"minimum_height": 0.45},
         track_only=False
     )
     bad_orientation = DoneTerm(
@@ -457,12 +457,6 @@ class F4LocomotionEnvCfg(ManagerBasedRLEnvCfg):
         self.rewards.undesired_contacts.params["sensor_cfg"] = SceneEntityCfg(
             "contact_forces", body_names="(?!.*(ankle_roll|tray_holder).*).*"
         )
-        # F4 torso origin is 0.0505 m above the pelvis, so its reset-pose torso
-        # height is about 0.923 m at the 0.873 m root height.
-        self.rewards.torso_height.params["target_height"] = 0.92
-        # The ankle-roll link origin is 53 mm above the sole at rest.
-        self.rewards.feet_clearance.params["target_height"] = 0.12
-        self.terminations.base_height.params["minimum_height"] = 0.45
 
 
 @configclass

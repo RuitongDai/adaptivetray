@@ -6,7 +6,7 @@
     <color rgba="0.75294 0.75294 0.75294 1" />
     </material>
   <mujoco>
-    <compiler meshdir="./meshes" discardvisual="false" />
+    <compiler meshdir="./" discardvisual="false" />
     </mujoco>
 
   <!-- <link name="world"></link>

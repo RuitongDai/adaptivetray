@@ -2,11 +2,36 @@
 
 F4 人形机器人托盘运输，使用 Isaac Sim 5.1.0 和官方 Isaac Lab 2.3.2。包含四阶段训练、回放和策略导出。
 
+## 环境配置（Conda）
+
+```bash
+# 在 AdaptiveTray 项目根目录执行
+conda create -n adaptivetray python=3.11 -y
+conda activate adaptivetray
+python -m pip install --upgrade pip
+python -m pip install 'setuptools==80.10.2' 'wheel==0.45.1'
+
+python -m pip install torch==2.7.0+cu128 torchvision==0.22.0+cu128 torchaudio==2.7.0+cu128 \
+  --index-url https://download.pytorch.org/whl/cu128
+python -m pip install 'isaacsim[all,extscache]==5.1.0' --extra-index-url https://pypi.nvidia.com
+
+# 已有 Isaac Lab 源码时，可提前设置 ISAACLAB_DIR 指向仓库根目录
+ISAACLAB_DIR="${ISAACLAB_DIR:-$CONDA_PREFIX/src/IsaacLab}"
+if [ ! -d "$ISAACLAB_DIR/source/isaaclab" ]; then
+  git clone https://github.com/isaac-sim/IsaacLab.git "$ISAACLAB_DIR" && \
+    git -C "$ISAACLAB_DIR" checkout --detach f73c33173801f5f8afea4142482e47b7710c2b75
+fi
+
+python -m pip install -e "$ISAACLAB_DIR/source/isaaclab" -e "$ISAACLAB_DIR/source/isaaclab_assets" \
+  -e "$ISAACLAB_DIR/source/isaaclab_tasks" -e "$ISAACLAB_DIR/source/isaaclab_rl[rsl-rl]" \
+  'rsl-rl-lib==5.0.1' 'onnx==1.24.0' 'moviepy==2.2.1' \
+  -e 'source/adaptivetray[export,video,test]'
+```
+
 ## 本机运行
 
 ```bash
 conda activate adaptivetray
-cd /home/dai/Projects/AdaptiveTray
 python scripts/list_envs.py
 python scripts/zero_agent.py --task AdaptiveTray-F4-Distillation-v0 \
   --num_envs 4 --device cuda:0 --headless --steps 64

@@ -1,0 +1,16 @@
+{
+  "left_shoulder_pitch_joint": 0.11135245172654668,
+  "left_shoulder_roll_joint": 0.489846416896949,
+  "left_shoulder_yaw_joint": -0.11843234464850763,
+  "left_elbow_joint": -0.11098005587821028,
+  "left_wrist_roll_joint": -1.5293262884053649,
+  "left_wrist_yaw_joint": -0.12393165736140008,
+  "left_wrist_pitch_joint": 0.40856704478355194,
+  "right_shoulder_pitch_joint": 0.11135245172654668,
+  "right_shoulder_roll_joint": -0.489846416896949,
+  "right_shoulder_yaw_joint": 0.11843234464850763,
+  "right_elbow_joint": -0.11098005587821028,
+  "right_wrist_roll_joint": 1.5293262884053649,
+  "right_wrist_yaw_joint": 0.12393165736140008,
+  "right_wrist_pitch_joint": 0.40856704478355194
+}
