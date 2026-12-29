@@ -70,3 +70,10 @@ class F4PreLocomotionPPORunnerCfg(F4LocomotionPPORunnerCfg):
 @configclass
 class F4SteadyTrayPPORunnerCfg(F4LocomotionPPORunnerCfg):
     run_name = "steady_tray"
+
+
+@configclass
+class F4FixedTrayLocomotionPPORunnerCfg(F4LocomotionPPORunnerCfg):
+    """Use full-body PPO with a dedicated run name for the fixed-tray policy."""
+
+    run_name = "fixed_tray_locomotion"

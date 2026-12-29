@@ -1,472 +1,155 @@
+"""Stage 1: full-body F4 locomotion with an empty tray fixed to both Revo 2 palms."""
+
 import math
 
-import isaaclab.sim as sim_utils
-import isaaclab.terrains as terrain_gen
-from isaaclab.assets import ArticulationCfg, AssetBaseCfg
-from isaaclab.envs import ManagerBasedRLEnvCfg
-from isaaclab.managers import CurriculumTermCfg as CurrTerm
+import torch
+from isaaclab.assets import ArticulationCfg
 from isaaclab.managers import EventTermCfg as EventTerm
-from isaaclab.managers import ObservationGroupCfg as ObsGroup
-from adaptivetray.managers import ObservationTermCfg as ObsTerm
 from isaaclab.managers import RewardTermCfg as RewTerm
 from isaaclab.managers import SceneEntityCfg
-from adaptivetray.managers import TerminationTermCfg as DoneTerm
-from isaaclab.scene import InteractiveSceneCfg
-from isaaclab.sensors import ContactSensorCfg, RayCasterCfg, patterns
-from isaaclab.terrains import TerrainImporterCfg
 from isaaclab.utils import configclass
-from isaaclab.utils.noise import AdditiveUniformNoiseCfg as Unoise
 
-from adaptivetray.assets.robots.f4 import F4_CFG, F4_ACTION_SCALE, F4_JOINT_ORDER
+from adaptivetray.assets.robots.f4 import F4_FIXED_TRAY_CFG
+from adaptivetray.managers import TerminationTermCfg as DoneTerm
 from adaptivetray.tasks import mdp
 
-FLAT_TERRAINS_CFG = terrain_gen.TerrainGeneratorCfg(
-    size=(8.0, 8.0),
-    border_width=20.0,
-    num_rows=10,
-    horizontal_scale=0.1,
-    vertical_scale=0.005,
-    slope_threshold=0.75,
-    difficulty_range=(0.0, 1.0),
-    use_cache=False,
-    sub_terrains={
-        "flat": terrain_gen.MeshPlaneTerrainCfg(proportion=1.0),
-    },
+from .locomotion_env_cfg import (
+    EventCfg,
+    F4LocomotionEnvCfg,
+    RewardsCfg,
+    RobotSceneCfg,
+    TerminationsCfg,
 )
-
-# Pin the policy layout to the F4 PhysX order recorded at import. The reference
-# order used for export (F4_JOINT_ORDER) instead groups all left leg joints first.
-F4_POLICY_JOINTS = (
-    # Keep the PhysX/URDF order. F4 declares waist_roll before waist_yaw.
-    "left_hip_pitch_joint", "right_hip_pitch_joint", "waist_roll_joint",
-    "left_hip_roll_joint", "right_hip_roll_joint", "waist_yaw_joint",
-    "left_hip_yaw_joint", "right_hip_yaw_joint",
-    "left_shoulder_pitch_joint", "right_shoulder_pitch_joint",
-    "left_knee_joint", "right_knee_joint",
-    "left_shoulder_roll_joint", "right_shoulder_roll_joint",
-    "left_ankle_pitch_joint", "right_ankle_pitch_joint",
-    "left_shoulder_yaw_joint", "right_shoulder_yaw_joint",
-    "left_ankle_roll_joint", "right_ankle_roll_joint",
-    "left_elbow_joint", "right_elbow_joint",
-    "left_wrist_roll_joint", "right_wrist_roll_joint",
-    "left_wrist_yaw_joint", "right_wrist_yaw_joint",
-    "left_wrist_pitch_joint", "right_wrist_pitch_joint",
-)
-if sorted(F4_POLICY_JOINTS) != sorted(F4_JOINT_ORDER):
-    raise ValueError("F4 policy joints must cover each F4 actuator exactly once.")
+from .steady_tray_env_cfg import TrayRewardsCfg
 
 
 @configclass
-class RobotSceneCfg(InteractiveSceneCfg):
-    """Configuration for the terrain scene with a legged robot."""
+class FixedTraySceneCfg(RobotSceneCfg):
+    """The tray is a robot link. The spawner closes the right-hand constraint before cloning."""
 
-    # ground terrain
-    terrain = TerrainImporterCfg(
-        prim_path="/World/ground",
-        terrain_type="generator",  # "plane", "generator"
-        terrain_generator=FLAT_TERRAINS_CFG.replace(num_cols=20, curriculum=False),
-        max_init_terrain_level=None,
-        collision_group=-1,
-        physics_material=sim_utils.RigidBodyMaterialCfg(
-            friction_combine_mode="multiply",
-            restitution_combine_mode="multiply",
-            static_friction=1.0,
-            dynamic_friction=1.0,
-        ),
-        visual_material=sim_utils.PreviewSurfaceCfg(diffuse_color=(0.4, 0.4, 0.4)),
-        debug_vis=False,
-    )
-
-    # robots
-    robot: ArticulationCfg = F4_CFG.replace(prim_path="{ENV_REGEX_NS}/Robot")
-
-    # sensors
-    height_scanner = RayCasterCfg(
-        prim_path="{ENV_REGEX_NS}/Robot/torso_link",
-        offset=RayCasterCfg.OffsetCfg(pos=(0.0, 0.0, 20.0)),
-        ray_alignment="yaw",
-        pattern_cfg=patterns.GridPatternCfg(resolution=0.1, size=[1.6, 1.0]),
-        debug_vis=False,
-        mesh_prim_paths=["/World/ground"],
-    )
-    contact_forces = ContactSensorCfg(prim_path="{ENV_REGEX_NS}/Robot/.*", history_length=3, track_air_time=True)
-    # lights
-    sky_light = AssetBaseCfg(
-        prim_path="/World/skyLight",
-        spawn=sim_utils.DomeLightCfg(intensity=750.0),
-    )
+    robot: ArticulationCfg = F4_FIXED_TRAY_CFG.replace(prim_path="{ENV_REGEX_NS}/Robot")
 
 
 @configclass
-class EventCfg:
-    """Configuration for events."""
+class FixedTrayEventCfg(EventCfg):
+    """Keep the locomotion perturbations and reset both arms at the solved grasp pose."""
 
-    # startup
+    tray_holder_friction = None
+    random_tray_holder_mass = None
+
+    # The tray surface is reserved for cargo contact in the next stage.
     physics_material = EventTerm(
         func=mdp.randomize_rigid_body_material,
         mode="startup",
         params={
-            "asset_cfg": SceneEntityCfg("robot", body_names="(?!.*tray_holder.*).*"),
+            "asset_cfg": SceneEntityCfg("robot", body_names="(?!tray_link$).*"),
             "static_friction_range": (0.3, 1.0),
             "dynamic_friction_range": (0.3, 1.0),
             "restitution_range": (0.0, 0.0),
             "num_buckets": 64,
+            "make_consistent": True,
         },
     )
-
-    tray_holder_friction = EventTerm(
-        func=mdp.randomize_rigid_body_material,
-        mode="startup",
-        params={
-            "asset_cfg": SceneEntityCfg("robot", body_names=".*tray_holder.*"),
-            "static_friction_range": (2.0, 3.0),
-            "dynamic_friction_range": (1.5, 2.5),
-            "restitution_range": (0.0, 0.05),
-            "num_buckets": 64,
-        },
-    )
-
-    # Optional: randomize base mass and COM for robustness
-    add_base_mass = EventTerm(
+    random_tray_mass = EventTerm(
         func=mdp.randomize_rigid_body_mass,
         mode="startup",
         params={
-            "asset_cfg": SceneEntityCfg("robot", body_names="torso_link"),
-            "mass_distribution_params": (-2.0, 3.0),
-            "operation": "add",
-        },
-    )
-
-    random_base_com = EventTerm(
-        func=mdp.randomize_rigid_body_com,
-        mode="startup",
-        params={
-            "asset_cfg": SceneEntityCfg("robot", body_names="torso_link"),
-            "com_range": {"x": (-0.025, 0.025), "y": (-0.05, 0.05), "z": (-0.05, 0.05)},
-        },
-    )
-
-    random_tray_holder_mass = EventTerm(
-        func=mdp.randomize_rigid_body_mass,
-        mode="startup",
-        params={
-            "asset_cfg": SceneEntityCfg("robot", body_names=".*tray_holder.*"),
-            "mass_distribution_params": (0.05, 0.3),
+            "asset_cfg": SceneEntityCfg("robot", body_names="tray_link"),
+            "mass_distribution_params": (0.3, 0.7),
             "operation": "abs",
+            "recompute_inertia": True,
         },
     )
-
-    reset_base = EventTerm(
-        func=mdp.reset_root_state_uniform,
-        mode="reset",
-        params={
-            "pose_range": {"x": (-0.5, 0.5), "y": (-0.5, 0.5), "yaw": (-3.14, 3.14)},
-            "velocity_range": {
-                "x": (0.0, 0.0),
-                "y": (0.0, 0.0),
-                "z": (0.0, 0.0),
-                "roll": (0.0, 0.0),
-                "pitch": (0.0, 0.0),
-                "yaw": (0.0, 0.0),
-            },
-        },
-    )
-
+    # Independent arm perturbations would violate the closed chain on the first step.
     reset_robot_joints = EventTerm(
         func=mdp.reset_joints_by_scale,
         mode="reset",
-        params={
-            "position_range": (1.0, 1.0),
-            "velocity_range": (-1.0, 1.0),
-        },
-    )
-
-    # interval
-    push_robot = EventTerm(
-        func=mdp.push_by_setting_velocity,
-        mode="interval",
-        interval_range_s=(3.0, 5.0),
-        params={"velocity_range": {"x": (-0.5, 0.5), "y": (-0.5, 0.5)}},
+        params={"position_range": (1.0, 1.0), "velocity_range": (0.0, 0.0)},
     )
 
 
 @configclass
-class CommandsCfg:
-    """Command specifications for the MDP."""
+class FixedTrayRewardsCfg(RewardsCfg):
+    """Track velocity while keeping the tray level and damping bounce, roll and pitch."""
 
-    base_velocity = mdp.UniformLevelVelocityBodyCommandCfg(
-        asset_name="robot",
-        body_name="torso_link",
-        resampling_time_range=(10.0, 10.0),
-        heading_command=True,
-        rel_heading_envs=0.5,
-        rel_standing_envs=0.02,
-        debug_vis=True,
-        ranges=mdp.UniformLevelVelocityBodyCommandCfg.Ranges(
-            lin_vel_x=(-0.1, 0.1), lin_vel_y=(-0.1, 0.1), ang_vel_z=(-0.1, 0.1), heading=(-3.14, 3.14)
-        ),
-        limit_ranges=mdp.UniformLevelVelocityBodyCommandCfg.Ranges(
-            lin_vel_x=(-0.5, 1.0), lin_vel_y=(-0.5, 0.5), ang_vel_z=(-0.5, 0.5), heading=(-3.14, 3.14)
-        ),
-    )
+    # Reuse the two whole-body terms that do not depend on a separate tray or holder sensors.
+    joint_deviation_arms = TrayRewardsCfg().joint_deviation_arms
+    torque_penalty = TrayRewardsCfg().torque_penalty
 
-
-@configclass
-class ActionsCfg:
-    """Action specifications for the MDP."""
-
-    JointPositionAction = mdp.JointPositionActionCfg(
-        asset_name="robot", joint_names=[".*"], scale=F4_ACTION_SCALE, use_default_offset=True, clip={".*": (-100.0, 100.0)}
-    )
-
-
-@configclass
-class ObservationsCfg:
-    """Observation specifications for the MDP."""
-
-    @configclass
-    class PolicyCfg(ObsGroup):
-        """Observations for policy group."""
-
-        # observation terms (order preserved)
-        base_ang_vel = ObsTerm(func=mdp.base_ang_vel, scale=0.2, noise=Unoise(n_min=-0.2, n_max=0.2), clip=(-100.0, 100.0))
-        projected_gravity = ObsTerm(func=mdp.projected_gravity, noise=Unoise(n_min=-0.05, n_max=0.05), clip=(-100.0, 100.0))
-        velocity_commands = ObsTerm(func=mdp.generated_commands, params={"command_name": "base_velocity"})
-        joint_pos_rel = ObsTerm(func=mdp.joint_pos_rel, noise=Unoise(n_min=-0.01, n_max=0.01), clip=(-100.0, 100.0))
-        joint_vel_rel = ObsTerm(func=mdp.joint_vel_rel, scale=0.05, noise=Unoise(n_min=-1.5, n_max=1.5), clip=(-100.0, 100.0))
-        last_action = ObsTerm(func=mdp.last_action, clip=(-100.0, 100.0))
-
-        def __post_init__(self):
-            self.history_length = 5
-            self.enable_corruption = True
-            self.concatenate_terms = True
-
-    # observation groups
-    policy: PolicyCfg = PolicyCfg()
-
-    @configclass
-    class CriticCfg(ObsGroup):
-        """Observations for critic group."""
-
-        base_lin_vel = ObsTerm(func=mdp.base_lin_vel, clip=(-100.0, 100.0))
-        base_ang_vel = ObsTerm(func=mdp.base_ang_vel, scale=0.2, clip=(-100.0, 100.0))
-        projected_gravity = ObsTerm(func=mdp.projected_gravity, clip=(-100.0, 100.0))
-        velocity_commands = ObsTerm(func=mdp.generated_commands, params={"command_name": "base_velocity"})
-        joint_pos_rel = ObsTerm(func=mdp.joint_pos_rel, clip=(-100.0, 100.0))
-        joint_vel_rel = ObsTerm(func=mdp.joint_vel_rel, scale=0.05, clip=(-100.0, 100.0))
-        last_action = ObsTerm(func=mdp.last_action, clip=(-100.0, 100.0))
-
-        def __post_init__(self):
-            self.history_length = 5
-
-    # privileged observations
-    critic: CriticCfg = CriticCfg()
-
-
-@configclass
-class RewardsCfg:
-    """Reward terms for the MDP."""
-
-    # -- task
-    track_lin_vel_xy = RewTerm(
-        func=mdp.track_lin_vel_xy_yaw_body_exp,
-        weight=1.0,
-        params={"command_name": "base_velocity", "std": math.sqrt(0.25),
-                "asset_cfg": SceneEntityCfg("robot", body_names="torso_link")},
-    )   # MAX = 1.0
-    track_ang_vel_z = RewTerm(
-        func=mdp.track_ang_vel_z_body_exp, weight=1.5, params={"command_name": "base_velocity", "std": math.sqrt(0.25),
-                "asset_cfg": SceneEntityCfg("robot", body_names="torso_link")}
-    )   # MAX = 1.25
-
-    # -- survival (uses tracked termination conditions)
-    alive = RewTerm(func=mdp.is_alive, weight=1.0)   # MAX = 1.0
-
-    # -- base (using torso_link instead of root/pelvis)
-    torso_lin_vel = RewTerm(
-        func=mdp.body_lin_vel_z_exp,
-        weight=0.2,
-        params={"asset_cfg": SceneEntityCfg("robot", body_names="torso_link"), "lambda_exp": 2.0}
-    )     # MAX = 0.2
-    torso_ang_vel = RewTerm(
-        func=mdp.body_ang_vel_xy_exp,
-        weight=0.2,
-        params={"asset_cfg": SceneEntityCfg("robot", body_names="torso_link"), "lambda_exp": 1.0}
-    )     # MAX = 0.2
-
-    joint_vel = RewTerm(func=mdp.joint_vel_l2, weight=-0.001)
-    joint_acc = RewTerm(func=mdp.joint_acc_l2, weight=-2.5e-7)
-    action_rate = RewTerm(func=mdp.action_rate_l2_clipped, weight=-0.05, params={"max_penalty": 100.0})
-    dof_pos_limits = RewTerm(func=mdp.joint_pos_limits, weight=-5.0)
-    energy = RewTerm(func=mdp.energy, weight=-2e-5)
-
-    joint_deviation_arms = RewTerm(
-        func=mdp.joint_deviation_l1,
-        weight=-0.5,
-        params={
-            "asset_cfg": SceneEntityCfg(
-                "robot",
-                joint_names=[
-                    ".*_shoulder_.*_joint",
-                    ".*_elbow_joint",
-                    ".*_wrist_.*",
-                ],
-            )
-        },
-    )
-    joint_deviation_waists = RewTerm(
-        func=mdp.joint_deviation_l1,
-        weight=-1.0,
-        params={
-            "asset_cfg": SceneEntityCfg(
-                "robot",
-                joint_names=[
-                    "waist_yaw_joint",
-                ],
-            )
-        },
-    )
-
-    # -- robot
-    upright_torso = RewTerm(
+    tray_flat_orientation = RewTerm(
         func=mdp.body_upright_bonus_exp,
-        weight=0.25,
-        params={"asset_cfg": SceneEntityCfg("robot", body_names="torso_link"), "lambda_exp": 4.0},
-    )   # MAX = 0.25 x 2.0 = 0.5
-    torso_height = RewTerm(
-        func=mdp.body_height_exp,
-        weight=0.5,
-        params={
-            "target_height": 0.92,
-            "sensor_cfg": SceneEntityCfg("height_scanner"),
-            "asset_cfg": SceneEntityCfg("robot", body_names="torso_link"),
-            "lambda_exp": 10.0
-        }
-    )   # MAX = 0.5
-
-    # -- feet
-    feet_slide = RewTerm(
-        func=mdp.feet_slide,
-        weight=-0.2,
-        params={
-            "asset_cfg": SceneEntityCfg("robot", body_names=".*ankle_roll.*"),
-            "sensor_cfg": SceneEntityCfg("contact_forces", body_names=".*ankle_roll.*"),
-        },
-    )
-    feet_clearance = RewTerm(
-        func=mdp.foot_clearance_reward,
         weight=1.0,
-        params={
-            "std": 0.05,
-            "tanh_mult": 2.0,
-            "target_height": 0.12,
-            "asset_cfg": SceneEntityCfg("robot", body_names=".*ankle_roll.*"),
-        },
-    )   # MAX = 1.0
-    # reward for small foot impacts
-    feet_impact_exp = RewTerm(
-        func=mdp.feet_smooth_velocity_exp,
+        params={"asset_cfg": SceneEntityCfg("robot", body_names="tray_link"), "lambda_exp": 4.0},
+    )
+    tray_lin_vel_z = RewTerm(
+        func=mdp.body_lin_vel_z_exp,
+        weight=0.3,
+        params={"asset_cfg": SceneEntityCfg("robot", body_names="tray_link"), "lambda_exp": 2.0},
+    )
+    tray_ang_vel_xy = RewTerm(
+        func=mdp.body_ang_vel_xy_exp,
         weight=0.5,
-        params={
-            "asset_cfg": SceneEntityCfg("robot", body_names=".*ankle_roll.*"),
-            "lambda_exp": 5.0,
-        }
+        params={"asset_cfg": SceneEntityCfg("robot", body_names="tray_link"), "lambda_exp": 1.0},
     )
-
-    # -- other
-    undesired_contacts = RewTerm(
-        func=mdp.undesired_contacts,
-        weight=-1,
+    tray_height = RewTerm(
+        func=mdp.body_height_exp,
+        weight=0.3,
         params={
-            "threshold": 1,
-            "sensor_cfg": SceneEntityCfg("contact_forces", body_names=["(?!.*(ankle|tray_holder).*).*"]),
+            "asset_cfg": SceneEntityCfg("robot", body_names="tray_link"),
+            "sensor_cfg": SceneEntityCfg("height_scanner"),
+            "target_height": 1.086,  # Nominal pelvis height 0.873 m + grasp offset 0.213 m.
+            "lambda_exp": 10.0,
         },
     )
 
+
+def _tray_tilt_exceeded(env, asset_cfg: SceneEntityCfg, limit_angle: float) -> torch.Tensor:
+    """Compare the tray normal with world up, independently of pelvis tilt and yaw."""
+    quat = env.scene[asset_cfg.name].data.body_link_quat_w[:, asset_cfg.body_ids[0]]
+    # Isaac Lab uses (w, x, y, z). The z component of the rotated normal is R[2, 2].
+    up_z = 1.0 - 2.0 * (quat[:, 1].square() + quat[:, 2].square())
+    return up_z < math.cos(limit_angle)
+
+
 @configclass
-class TerminationsCfg:
-    """Termination terms for the MDP."""
+class FixedTrayTerminationsCfg(TerminationsCfg):
+    """Keep the normal fall criteria and allow recovery from short tray disturbances."""
 
-    time_out = DoneTerm(func=mdp.time_out, time_out=True)
-
-    # Track termination conditions without resetting the environment
-    base_height = DoneTerm(
-        func=mdp.root_height_below_minimum,
-        params={"minimum_height": 0.45},
-        track_only=False
+    tray_tilt = DoneTerm(
+        func=_tray_tilt_exceeded,
+        params={"asset_cfg": SceneEntityCfg("robot", body_names="tray_link"), "limit_angle": math.radians(45)},
+        track_only=True,
+        track_only_delay=1.0,
     )
-    bad_orientation = DoneTerm(
-        func=mdp.bad_orientation,
-        params={"limit_angle": 0.7, "asset_cfg": SceneEntityCfg("robot", body_names="torso_link")},
-        track_only=False
-    )
 
 
 @configclass
-class CurriculumCfg:
-    """Curriculum terms for the MDP."""
+class F4FixedTrayLocomotionEnvCfg(F4LocomotionEnvCfg):
+    """Preserve the locomotion policy interface, joint order and velocity curriculum."""
 
-    terrain_levels = None
-    lin_vel_cmd_levels = CurrTerm(mdp.lin_vel_cmd_levels)
-    ang_vel_cmd_levels = CurrTerm(mdp.ang_vel_cmd_levels)
-
-
-@configclass
-class F4LocomotionEnvCfg(ManagerBasedRLEnvCfg):
-    """Configuration for the locomotion velocity-tracking environment."""
-
-    # Scene settings
-    scene: RobotSceneCfg = RobotSceneCfg(num_envs=4096, env_spacing=2.5)
-    # Basic settings
-    observations: ObservationsCfg = ObservationsCfg()
-    actions: ActionsCfg = ActionsCfg()
-    commands: CommandsCfg = CommandsCfg()
-    # MDP settings
-    rewards: RewardsCfg = RewardsCfg()
-    terminations: TerminationsCfg = TerminationsCfg()
-    events: EventCfg = EventCfg()
-    curriculum: CurriculumCfg = CurriculumCfg()
+    scene: FixedTraySceneCfg = FixedTraySceneCfg(num_envs=4096, env_spacing=2.5, replicate_physics=True)
+    events: FixedTrayEventCfg = FixedTrayEventCfg()
+    rewards: FixedTrayRewardsCfg = FixedTrayRewardsCfg()
+    terminations: FixedTrayTerminationsCfg = FixedTrayTerminationsCfg()
 
     def __post_init__(self):
-        """Post initialization."""
-        # general settings
-        self.decimation = 4
-        self.episode_length_s = 20.0
-        # simulation settings
-        self.sim.dt = 0.005
-        self.sim.render_interval = self.decimation
-        self.sim.physics_material = self.scene.terrain.physics_material
-        self.sim.physx.gpu_max_rigid_patch_count = 2**24
-        # self.sim.physx.gpu_max_rigid_patch_count = 2**10
-
-        # update sensor update periods
-        # we tick all the sensors based on the smallest update period (physics update period)
-        self.scene.contact_forces.update_period = self.sim.dt
-        self.scene.height_scanner.update_period = self.decimation * self.sim.dt
-
-        action = self.actions.JointPositionAction
-        action.joint_names = list(F4_POLICY_JOINTS)
-        action.preserve_order = True
-        action.scale = F4_ACTION_SCALE.copy()
-        for group in (self.observations.policy, self.observations.critic):
-            for term in (group.joint_pos_rel, group.joint_vel_rel):
-                term.params["asset_cfg"] = SceneEntityCfg(
-                    "robot", joint_names=list(F4_POLICY_JOINTS), preserve_order=True
-                )
-
+        super().__post_init__()
+        # Include standing commands so the policy also learns static gravity compensation.
+        self.commands.base_velocity.rel_standing_envs = 0.1
         self.rewards.undesired_contacts.params["sensor_cfg"] = SceneEntityCfg(
-            "contact_forces", body_names="(?!.*(ankle_roll|tray_holder).*).*"
+            "contact_forces", body_names="(?!.*ankle_roll.*).*"
         )
 
 
 @configclass
-class F4LocomotionPlayEnvCfg(F4LocomotionEnvCfg):
-    """Replay with full command ranges on a smaller terrain."""
+class F4FixedTrayLocomotionPlayEnvCfg(F4FixedTrayLocomotionEnvCfg):
+    """Replay with the nominal 0.5 kg tray and full command ranges, without pushes."""
 
     def __post_init__(self):
         super().__post_init__()
         self.scene.num_envs = 12
         self.scene.terrain.terrain_generator.num_rows = 2
         self.scene.terrain.terrain_generator.num_cols = 5
-
         self.commands.base_velocity.ranges = self.commands.base_velocity.limit_ranges.copy()
+        self.events.random_tray_mass = None
+        self.events.push_robot = None
