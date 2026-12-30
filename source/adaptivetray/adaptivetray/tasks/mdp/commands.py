@@ -259,8 +259,8 @@ class DelayedUniformVelocityCommand(UniformVelocityBodyCommand):
         # For environments that passed the delay, use the sampled command
         self.vel_command_b[delay_passed_mask] = self.sampled_commands[delay_passed_mask]
 
-        # For environments still in delay period, keep zero velocity
-        self.vel_command_b[~delay_passed_mask] = 0.0
-
         # Call parent's update command to handle heading and standing environments
         super()._update_command()
+
+        # For environments still in delay period, keep zero velocity
+        self.vel_command_b[~delay_passed_mask] = 0.0
