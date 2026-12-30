@@ -16,9 +16,10 @@ PACKAGE = Path(adaptivetray.__file__).parent
 
 
 def test_task_entries():
-    assert len(TASK_IDS) == len(set(TASK_IDS)) == 7
+    assert len(TASK_IDS) == len(set(TASK_IDS)) == 8
     assert "AdaptiveTray-F4-Fixed-Tray-Locomotion-v0" in TASK_IDS
     assert "AdaptiveTray-F4-Fixed-Tray-Object-v0" in TASK_IDS
+    assert "AdaptiveTray-F4-Fixed-Tray-Distillation-v0" in TASK_IDS
     for name in TASK_IDS:
         spec = gym.spec(name)
         assert spec.entry_point == "adaptivetray.envs:AdaptiveTrayRLEnv"

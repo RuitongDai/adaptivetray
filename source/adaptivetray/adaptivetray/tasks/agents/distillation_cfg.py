@@ -30,3 +30,10 @@ class F4AdapterDistillationRunnerCfg(F4AdapterSteadyObjectRunnerCfg):
     algorithm = RslRlAdapterDistillationAlgorithmCfg(
         num_learning_epochs=1, learning_rate=5.0e-5, gradient_length=1, max_grad_norm=0.5, loss_type="mse"
     )
+
+
+@configclass
+class F4FixedTrayDistillationRunnerCfg(F4AdapterDistillationRunnerCfg):
+    """Train only the camera-pose student encoder on the fixed-tray teacher."""
+
+    run_name = "fixed_tray_student"

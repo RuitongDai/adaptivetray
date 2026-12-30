@@ -49,6 +49,28 @@ python scripts/zero_agent.py --task AdaptiveTray-F4-Distillation-v0 \
 
 第四阶段用 `d435_link` 坐标系下的物体顶面中心和四元数模拟相机测量，没有运行图像识别或 AprilTag 检测。
 
+## F4 固定托盘蒸馏
+
+固定托盘路线依次训练 `Fixed-Tray-Locomotion`、`Fixed-Tray-Object`、`Fixed-Tray-Distillation`。最后一步沿用固定托盘教师的策略 465 维、价值 600 维、教师历史 32×114 和 28 维动作，只训练学生编码器。学生历史为 32×100，每帧包括 93 维本体与指令信息，以及 7 维相机坐标系下的物体顶面中心和四元数。
+
+相机安装位姿来自 `F4_revo2_tray.urdf` 的 `d435_link`。这里直接从仿真位姿计算相对变换，无需渲染 RGB-D 或传入相机内参。重新生成 URDF 后可运行 `python tests/check_fixed_tray_distillation.py` 检查相机连杆、坐标变换和关节顺序。
+
+```bash
+task=AdaptiveTray-F4-Fixed-Tray-Distillation-v0
+
+# 首次蒸馏，从固定托盘教师加载
+python scripts/rsl_rl/train.py --task "$task" --resume --load_run '.*_fixed_tray_object$' \
+  --num_envs 1024 --max_iterations 10000 --device cuda:0 --headless
+
+# 已有学生检查点时，从最新的 fixed_tray_student 继续训练
+python scripts/rsl_rl/train.py --task "$task" --resume \
+  --num_envs 1024 --max_iterations 1000 --device cuda:0 --headless
+
+# 默认回放学生，追加 --teacher 可对照同一检查点中的教师
+python scripts/rsl_rl/play.py --task "$task" --num_envs 4 --real-time
+python scripts/rsl_rl/play.py --task "$task" --export --headless --num_envs 1 --steps 16
+```
+
 ## 训练
 
 从项目根目录运行。每个阶段训练后先回放检查，满意后再进入下一阶段。下列环境数和轮数沿用原项目的训练示例，首次试跑可改为 8 个环境、2 轮并追加 `--experiment_name f4_smoke`，回放也使用同一实验名。

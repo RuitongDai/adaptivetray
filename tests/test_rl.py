@@ -25,21 +25,22 @@ def test_wrong_joint_order():
         validate_joints({"joint_names": ["roll", "yaw"]}, ["yaw", "roll"])
 
 
-def model(name):
+def model(name, critic_dim=630):
     params = dict(class_name=name, actor_hidden_dims=[16, 12, 8], critic_hidden_dims=[16, 12, 8],
                   activation="elu", init_noise_std=0.3)
     if name != "ActorCritic":
         params.update(adapter_type="film", ctx_dim=8, encoder_type="transformer", encoder_layers=1,
                       num_heads=2, encoder_dropout=0.0, adapter_hidden=8, use_gate=False)
-    shapes = {"policy": [465], "critic": [480 if name == "ActorCritic" else 630],
+    shapes = {"policy": [465], "critic": [480 if name == "ActorCritic" else critic_dim],
               "encoder": [32, 114], "student_encoder": [32, 100]}
     return make_policy({"policy": params}, shapes, 28)
 
 
-def test_transfer_and_freezing():
+@pytest.mark.parametrize("critic_dim", [630, 600], ids=["free_tray", "fixed_tray"])
+def test_transfer_and_freezing(critic_dim):
     base = model("ActorCritic")
-    teacher = model("AdaptedActorCritic")
-    student = model("AdaptedStudentTeacher")
+    teacher = model("AdaptedActorCritic", critic_dim)
+    student = model("AdaptedStudentTeacher", critic_dim)
     assert not load_weights(teacher, base.state_dict(), "AdaptedActorCritic")
     obs = {"policy": torch.randn(2, 465), "encoder": torch.randn(2, 32, 114),
            "student_encoder": torch.randn(2, 32, 100)}

@@ -46,7 +46,9 @@ def check_env(args):
         shapes = {k: tuple(v.shape[1:]) for k, v in obs.items()}
         expected = {"policy": (465,), "critic": (480,)}
         if hasattr(cfg.scene, "object"):
-            expected.update(critic=(630,), encoder=(32, 114))
+            # Only the independent tray has two 3D holder forces over five frames.
+            critic_dim = 630 if hasattr(cfg.scene, "tray_contact_sensor") else 600
+            expected.update(critic=(critic_dim,), encoder=(32, 114))
             scales = base.scene["object"].cylinder_scales
             if scales.shape != (args.num_envs, 2) or not torch.isfinite(scales).all():
                 raise ValueError("Missing or invalid object scales")
