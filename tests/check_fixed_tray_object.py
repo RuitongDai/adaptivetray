@@ -13,7 +13,7 @@ def check(strict_delay=False):
     from isaaclab.utils.math import quat_apply_inverse, subtract_frame_transforms
 
     from adaptivetray.tasks import mdp
-    from adaptivetray.tasks.envs.steady_object_env_cfg import F4SteadyObjectEnvCfg
+    from adaptivetray.tasks.envs.steady_tray.steady_object_env_cfg import F4SteadyObjectEnvCfg
 
     task = "AdaptiveTray-F4-Fixed-Tray-Object-v0"
     cfg = load_cfg_from_registry(task, "env_cfg_entry_point")

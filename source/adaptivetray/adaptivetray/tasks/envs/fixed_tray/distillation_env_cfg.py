@@ -4,14 +4,14 @@ from isaaclab.managers import SceneEntityCfg
 from isaaclab.sensors import FrameTransformerCfg
 from isaaclab.utils import configclass
 
-from .distillation_env_cfg import F4DistillObservationsCfg, F4DistillSceneCfg
-from .fixed_tray_object_env_cfg import (
+from ..steady_tray.distillation_env_cfg import F4DistillObservationsCfg, F4DistillSceneCfg
+from .object_env_cfg import (
     F4FixedTrayObjectEnvCfg,
     FixedTrayObjectObservationsCfg,
     FixedTrayObjectSceneCfg,
     FixedTrayObjectTerminationsPlayCfg,
 )
-from .locomotion_env_cfg import F4_POLICY_JOINTS
+from ..steady_tray.locomotion_env_cfg import F4_POLICY_JOINTS
 
 
 @configclass

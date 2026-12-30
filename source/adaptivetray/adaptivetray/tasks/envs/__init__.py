@@ -3,15 +3,17 @@
 import gymnasium as gym
 
 _TASKS = (
-    ("Pre-Locomotion", "locomotion", "F4Locomotion", "ppo", "F4PreLocomotionPPORunnerCfg"),
-    ("Locomotion", "locomotion", "F4Locomotion", "ppo", "F4LocomotionPPORunnerCfg"),
-    ("Steady-Tray", "steady_tray", "F4SteadyTray", "ppo", "F4SteadyTrayPPORunnerCfg"),
-    ("Fixed-Tray-Locomotion", "fixed_tray_locomotion", "F4FixedTrayLocomotion", "ppo", "F4FixedTrayLocomotionPPORunnerCfg"),
-    ("Fixed-Tray-Object", "fixed_tray_object", "F4FixedTrayObject", "adapter", "F4FixedTrayObjectRunnerCfg"),
-    ("Fixed-Tray-Distillation", "fixed_tray_distillation", "F4FixedTrayDistillation",
+    ("Pre-Locomotion", "steady_tray.locomotion", "F4Locomotion", "ppo", "F4PreLocomotionPPORunnerCfg"),
+    ("Locomotion", "steady_tray.locomotion", "F4Locomotion", "ppo", "F4LocomotionPPORunnerCfg"),
+    ("Steady-Tray", "steady_tray.steady_tray", "F4SteadyTray", "ppo", "F4SteadyTrayPPORunnerCfg"),
+    ("Fixed-Tray-Locomotion", "fixed_tray.locomotion", "F4FixedTrayLocomotion",
+     "ppo", "F4FixedTrayLocomotionPPORunnerCfg"),
+    ("Fixed-Tray-Object", "fixed_tray.object", "F4FixedTrayObject", "adapter", "F4FixedTrayObjectRunnerCfg"),
+    ("Fixed-Tray-Distillation", "fixed_tray.distillation", "F4FixedTrayDistillation",
      "distillation", "F4FixedTrayDistillationRunnerCfg"),
-    ("Steady-Object", "steady_object", "F4SteadyObject", "adapter", "F4AdapterSteadyObjectRunnerCfg"),
-    ("Distillation", "distillation", "F4SteadyObjectDistill", "distillation", "F4AdapterDistillationRunnerCfg"),
+    ("Steady-Object", "steady_tray.steady_object", "F4SteadyObject", "adapter", "F4AdapterSteadyObjectRunnerCfg"),
+    ("Distillation", "steady_tray.distillation", "F4SteadyObjectDistill",
+     "distillation", "F4AdapterDistillationRunnerCfg"),
 )
 TASK_IDS = tuple(f"AdaptiveTray-F4-{row[0]}-v0" for row in _TASKS)
 

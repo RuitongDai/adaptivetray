@@ -13,14 +13,14 @@ from adaptivetray.assets.robots.f4 import F4_FIXED_TRAY_CFG
 from adaptivetray.managers import TerminationTermCfg as DoneTerm
 from adaptivetray.tasks import mdp
 
-from .locomotion_env_cfg import (
+from ..steady_tray.locomotion_env_cfg import (
     EventCfg,
     F4LocomotionEnvCfg,
     RewardsCfg,
     RobotSceneCfg,
     TerminationsCfg,
 )
-from .steady_tray_env_cfg import TrayRewardsCfg
+from ..steady_tray.steady_tray_env_cfg import TrayRewardsCfg
 
 
 @configclass

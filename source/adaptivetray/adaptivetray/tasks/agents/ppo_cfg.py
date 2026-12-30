@@ -5,7 +5,7 @@
 from isaaclab.utils import configclass
 from isaaclab_rl.rsl_rl import RslRlBaseRunnerCfg, RslRlPpoActorCriticCfg, RslRlPpoAlgorithmCfg
 
-from ..envs.locomotion_env_cfg import F4_POLICY_JOINTS
+from ..envs.steady_tray.locomotion_env_cfg import F4_POLICY_JOINTS
 
 
 @configclass

@@ -39,7 +39,7 @@ def test_f4_assets():
     links = {link.get("name") for link in root.iter("link")}
     assert {"d435_link", "left_tray_holder_link", "right_tray_holder_link", "torso_link"} <= links
     joints = {j.get("name") for j in root.iter("joint") if j.get("type") != "fixed"}
-    source = ast.parse((PACKAGE / "tasks/envs/locomotion_env_cfg.py").read_text())
+    source = ast.parse((PACKAGE / "tasks/envs/steady_tray/locomotion_env_cfg.py").read_text())
     order = next(ast.literal_eval(n.value) for n in source.body if isinstance(n, ast.Assign)
                  and n.targets[0].id == "F4_POLICY_JOINTS")
     assert len(order) == len(joints) == 28 and joints == set(order)

@@ -28,7 +28,7 @@ def check_env(args):
     from isaaclab_tasks.utils.parse_cfg import load_cfg_from_registry
 
     from adaptivetray.tasks import TASK_IDS
-    from adaptivetray.tasks.envs.locomotion_env_cfg import F4_POLICY_JOINTS
+    from adaptivetray.tasks.envs.steady_tray.locomotion_env_cfg import F4_POLICY_JOINTS
 
     if args.task not in TASK_IDS:
         raise ValueError(f"Unknown task {args.task}. Choose from {TASK_IDS}")

@@ -8,15 +8,15 @@ from isaaclab.sensors import ContactSensorCfg, FrameTransformerCfg
 from isaaclab.utils import configclass
 from isaaclab.utils.math import quat_apply_inverse
 
-from .fixed_tray_locomotion_env_cfg import (
+from .locomotion_env_cfg import (
     F4FixedTrayLocomotionEnvCfg,
     FixedTrayEventCfg,
     FixedTrayRewardsCfg,
     FixedTraySceneCfg,
     FixedTrayTerminationsCfg,
 )
-from .locomotion_env_cfg import F4_POLICY_JOINTS
-from .steady_object_env_cfg import (
+from ..steady_tray.locomotion_env_cfg import F4_POLICY_JOINTS
+from ..steady_tray.steady_object_env_cfg import (
     ObjectCommandCfg,
     ObjectCurriculumCfg,
     ObjectEventCfg,

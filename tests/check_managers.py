@@ -11,7 +11,7 @@ def check():
     from adaptivetray.managers import AdaptiveTerminationManager, TerminationTermCfg
     from adaptivetray.tasks.agents.ppo_cfg import F4LocomotionPPORunnerCfg, F4PreLocomotionPPORunnerCfg
     from adaptivetray.tasks.agents.distillation_cfg import F4AdapterDistillationRunnerCfg
-    from adaptivetray.tasks.envs.distillation_env_cfg import F4SteadyObjectDistillEnvCfg
+    from adaptivetray.tasks.envs.steady_tray.distillation_env_cfg import F4SteadyObjectDistillEnvCfg
     from adaptivetray.tasks.mdp import CombinedCameraObjectObservations, CombinedObjectObservationsDict
 
     env = SimpleNamespace(num_envs=2, device="cpu", sim=SimpleNamespace(is_playing=lambda: True), step_dt=0.02)

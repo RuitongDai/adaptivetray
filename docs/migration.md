@@ -26,10 +26,11 @@ python -c 'import isaaclab, torch; print(isaaclab.__file__, torch.__version__, t
 | --- | --- |
 | assets/model/F4 下的 URDF、meshes | assets/models/F4/ |
 | assets/robots/f4.py | assets/robots/f4.py |
-| tasks/envs/locomotion_env_cfg.py 与 f4_locomotion_env_cfg.py | tasks/envs/locomotion_env_cfg.py |
-| tasks/envs/steady_tray_env_cfg.py 与 f4_steady_tray_env_cfg.py | tasks/envs/steady_tray_env_cfg.py |
-| tasks/envs/steady_object_env_cfg.py 与 f4_steady_object_env_cfg.py | tasks/envs/steady_object_env_cfg.py |
-| tasks/envs/f4_steady_object_distill_env_cfg.py | tasks/envs/distillation_env_cfg.py |
+| tasks/envs/locomotion_env_cfg.py 与 f4_locomotion_env_cfg.py | tasks/envs/steady_tray/locomotion_env_cfg.py |
+| tasks/envs/steady_tray_env_cfg.py 与 f4_steady_tray_env_cfg.py | tasks/envs/steady_tray/steady_tray_env_cfg.py |
+| tasks/envs/steady_object_env_cfg.py 与 f4_steady_object_env_cfg.py | tasks/envs/steady_tray/steady_object_env_cfg.py |
+| tasks/envs/f4_steady_object_distill_env_cfg.py | tasks/envs/steady_tray/distillation_env_cfg.py |
+| F4 固定托盘新增的三个环境 | tasks/envs/fixed_tray/ 下的 locomotion_env_cfg.py、object_env_cfg.py、distillation_env_cfg.py |
 | tasks/agents 下的通用与 F4 PPO 配置 | tasks/agents/ppo_cfg.py、adapter_cfg.py、distillation_cfg.py |
 | 任务注册及 MDP | tasks/envs/__init__.py、tasks/mdp/ |
 | 旧版定制 Isaac Lab 的延迟与终止逻辑 | envs/manager_based_rl_env.py、managers/、utils/delay_buffer.py |

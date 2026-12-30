@@ -11,7 +11,7 @@ def check():
     from isaaclab.utils.math import quat_apply, subtract_frame_transforms
     from isaaclab_tasks.utils.parse_cfg import load_cfg_from_registry
 
-    from adaptivetray.tasks.envs.locomotion_env_cfg import F4_POLICY_JOINTS
+    from adaptivetray.tasks.envs.steady_tray.locomotion_env_cfg import F4_POLICY_JOINTS
 
     task = "AdaptiveTray-F4-Fixed-Tray-Distillation-v0"
     cfg = load_cfg_from_registry(task, "env_cfg_entry_point")
