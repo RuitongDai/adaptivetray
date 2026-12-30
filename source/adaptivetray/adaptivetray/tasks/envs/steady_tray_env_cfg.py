@@ -195,7 +195,7 @@ class TrayTerminationsPlayCfg(TerminationsCfg):
     """Configuration for the tray termination conditions."""
     base_height = DoneTerm(
         func=mdp.root_height_below_minimum,
-        params={"minimum_height": 0.4},
+        params={"minimum_height": 0.45},
         track_only=True,
         track_only_delay=0.0,
     )
