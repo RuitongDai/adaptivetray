@@ -1,4 +1,4 @@
-"""Stage 3 teacher. These fields are consumed by the custom adapter runner."""
+"""Teacher policies for the independent and fixed tray tasks."""
 
 from isaaclab.utils import configclass
 from isaaclab_rl.rsl_rl import RslRlPpoActorCriticCfg
@@ -36,3 +36,10 @@ class F4AdapterSteadyObjectRunnerCfg(F4LocomotionPPORunnerCfg):
         activation="elu",
     )
     algorithm = F4LocomotionPPORunnerCfg().algorithm.replace(learning_rate=1.0e-4)
+
+
+@configclass
+class F4FixedTrayObjectRunnerCfg(F4AdapterSteadyObjectRunnerCfg):
+    """Stage 2: condition the frozen fixed-tray actor with Transformer + FiLM."""
+
+    run_name = "fixed_tray_object"

@@ -7,6 +7,7 @@ _TASKS = (
     ("Locomotion", "locomotion", "F4Locomotion", "ppo", "F4LocomotionPPORunnerCfg"),
     ("Steady-Tray", "steady_tray", "F4SteadyTray", "ppo", "F4SteadyTrayPPORunnerCfg"),
     ("Fixed-Tray-Locomotion", "fixed_tray_locomotion", "F4FixedTrayLocomotion", "ppo", "F4FixedTrayLocomotionPPORunnerCfg"),
+    ("Fixed-Tray-Object", "fixed_tray_object", "F4FixedTrayObject", "adapter", "F4FixedTrayObjectRunnerCfg"),
     ("Steady-Object", "steady_object", "F4SteadyObject", "adapter", "F4AdapterSteadyObjectRunnerCfg"),
     ("Distillation", "distillation", "F4SteadyObjectDistill", "distillation", "F4AdapterDistillationRunnerCfg"),
 )
